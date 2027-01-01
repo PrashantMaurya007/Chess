@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { TIME_CONTROL_IDS, TIME_CONTROLS, type TimeControlId } from "../../../shared/protocol";
 import { useChess } from "../hooks/useChess";
+import { useAuth } from "../hooks/useAuth";
 
 export function Landing() {
   const chess = useChess();
+  const auth = useAuth();
   const navigate = useNavigate();
   const params = useParams();
+  const [search] = useSearchParams();
   const [timeControl, setTimeControl] = useState<TimeControlId>("5+0");
   const [joinCode, setJoinCode] = useState(params.code ?? "");
   const inviteFromUrl = params.code?.toUpperCase() ?? "";
+  const friendMode = search.get("friend") === "1";
+
+  useEffect(() => {
+    if (auth.user) chess.setName(auth.user.username);
+  }, [auth.user, chess.setName]);
 
   useEffect(() => {
     if (chess.game && chess.game.status !== "finished") navigate(`/game/${chess.game.gameId}`);
@@ -33,24 +41,27 @@ export function Landing() {
   return (
     <main className="page lobby">
       <header className="hero">
-        <p className="eyebrow">Live multiplayer</p>
-        <h1>Chess</h1>
+        <p className="eyebrow">Lobby</p>
+        <h1>{friendMode ? "Play a friend" : "Find a game"}</h1>
         <p className="lede">
-          Play a stranger, invite a friend, or watch a live board. The server checks every move, runs the clocks, and
-          lets you reconnect if the tab drops.
+          {auth.user
+            ? `Signed in as ${auth.user.username} · ${auth.user.rating}`
+            : "Playing as a guest. Log in to make the game rated."}
         </p>
       </header>
 
       <section className="panel">
-        <label className="field">
-          Display name
-          <input
-            value={chess.name}
-            maxLength={20}
-            placeholder="Your name"
-            onChange={(event) => chess.setName(event.target.value)}
-          />
-        </label>
+        {!auth.user && (
+          <label className="field">
+            Display name
+            <input
+              value={chess.name}
+              maxLength={20}
+              placeholder="Your name"
+              onChange={(event) => chess.setName(event.target.value)}
+            />
+          </label>
+        )}
 
         <div className="tc-row" role="radiogroup" aria-label="Time control">
           {TIME_CONTROL_IDS.map((id) => (
@@ -113,7 +124,7 @@ export function Landing() {
         </p>
       </section>
 
-      <section className="panel">
+      <section className="panel" id="live">
         <div className="panel-head">
           <h2>Live games</h2>
           <button type="button" className="ghost" onClick={() => chess.send({ type: "list_games" })}>
@@ -134,9 +145,9 @@ export function Landing() {
                     {game.timeControl} · {game.moveCount} moves · {game.spectatorCount} watching
                   </span>
                 </div>
-                <button type="button" className="ghost" onClick={() => chess.send({ type: "spectate", gameId: game.gameId })}>
+                <Link className="ghost" to={`/watch/${game.gameId}`}>
                   Watch
-                </button>
+                </Link>
               </li>
             ))}
           </ul>

@@ -20,6 +20,9 @@ export type Seat = {
   playerId: string;
   name: string;
   connected: boolean;
+  userId?: string;
+  rating?: number;
+  username?: string;
 };
 
 export type MoveAttempt =
@@ -272,8 +275,8 @@ export class Game {
       fen: this.chess.fen(),
       turn: this.turn(),
       you,
-      white: { name: this.white.name, connected: this.white.connected },
-      black: this.black ? { name: this.black.name, connected: this.black.connected } : null,
+      white: seatPublic(this.white),
+      black: this.black ? seatPublic(this.black) : null,
       clocks: this.clock.snapshot(now),
       timeControl: this.timeControl,
       history: this.history.map((move) => ({ ...move })),
@@ -330,4 +333,13 @@ export class Game {
 
 function isPromotionPiece(value: string): value is PromotionPiece {
   return value === "q" || value === "r" || value === "b" || value === "n";
+}
+
+function seatPublic(seat: Seat): { name: string; connected: boolean; rating?: number; username?: string } {
+  return {
+    name: seat.name,
+    connected: seat.connected,
+    ...(seat.rating !== undefined ? { rating: seat.rating } : {}),
+    ...(seat.username ? { username: seat.username } : {}),
+  };
 }

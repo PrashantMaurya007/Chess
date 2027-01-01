@@ -39,6 +39,8 @@ export type ClockSnapshot = {
 export type SeatPublic = {
   name: string;
   connected: boolean;
+  rating?: number;
+  username?: string;
 };
 
 export type HistoryMove = {
@@ -101,18 +103,24 @@ export type ClientMessage =
   | { type: "accept_draw" }
   | { type: "decline_draw" }
   | { type: "rematch" }
-  | { type: "chat"; text: string }
+  | { type: "chat"; text: string; channel?: "player" | "spectator" }
   | { type: "ping"; t: number }
   | { type: "leave" };
 
 export type ServerMessage =
-  | { type: "welcome"; playerId: string; sessionToken: string; name: string }
+  | {
+      type: "welcome";
+      playerId: string;
+      sessionToken: string;
+      name: string;
+      user?: { id: string; username: string; rating: number; isAdmin: boolean };
+    }
   | { type: "error"; code: string; message: string }
   | { type: "queued"; timeControl: TimeControlId }
   | { type: "queue_left" }
   | { type: "game_created"; gameId: string; inviteCode: string; timeControl: TimeControlId }
   | { type: "state"; state: GameState }
-  | { type: "chat"; from: SeatRole; name: string; text: string; at: number }
+  | { type: "chat"; from: SeatRole; name: string; text: string; at: number; channel: "player" | "spectator" }
   | { type: "game_list"; games: LiveGameSummary[] }
   | { type: "pong"; t: number }
   | { type: "left" };
@@ -224,7 +232,8 @@ export function parseClientMessage(raw: unknown): ClientMessage | { error: strin
     case "chat": {
       const text = sanitizeChat(raw.text);
       if (!text) return { error: "Chat must be 1–200 visible characters." };
-      return { type: "chat", text };
+      const channel = raw.channel === "spectator" ? "spectator" : "player";
+      return { type: "chat", text, channel };
     }
     case "ping": {
       if (typeof raw.t !== "number" || !Number.isFinite(raw.t)) return { error: "Invalid ping." };

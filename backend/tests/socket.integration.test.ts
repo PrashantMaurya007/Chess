@@ -48,7 +48,8 @@ describe("socket protocol", () => {
 
   before(async () => {
     process.env.CHESS_GRACE_MS = "400";
-    const app = createAppServer();
+    process.env.CHESS_PGLITE_MEMORY = "1";
+    const app = await createAppServer();
     app.manager.start();
     await new Promise<void>((resolve) => {
       app.server.listen(0, "127.0.0.1", () => resolve());

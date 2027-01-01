@@ -21,13 +21,13 @@ export function GameScreen() {
   }, [game, chess.connected, chess.send, id, watching]);
 
   useEffect(() => {
-    if (!game && !id) navigate("/");
+    if (!game && !id) navigate("/play");
   }, [game, id, navigate]);
 
   useEffect(() => {
     if (game || watching || !chess.connected) return;
     const timer = window.setTimeout(() => {
-      if (!chess.game) navigate("/");
+      if (!chess.game) navigate("/play");
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [game, watching, chess.connected, chess.game, navigate]);
@@ -52,7 +52,7 @@ export function GameScreen() {
     return (
       <main className="page">
         <p className="muted">Loading game…</p>
-        <Link to="/">Back to lobby</Link>
+        <Link to="/play">Back to lobby</Link>
       </main>
     );
   }
@@ -74,7 +74,14 @@ export function GameScreen() {
         </Link>
         <div className="game-meta">
           <span>{game.timeControl}</span>
-          <span>{game.you === "spectator" ? "Spectating" : `You are ${game.you}`}</span>
+          <span>{game.you === "spectator" ? `Spectating · ${game.spectatorCount}` : `You are ${game.you}`}</span>
+          <button
+            type="button"
+            className="ghost"
+            onClick={() => navigator.clipboard.writeText(`${window.location.origin}/watch/${game.gameId}`)}
+          >
+            Copy watch link
+          </button>
           <button type="button" className="ghost" onClick={() => setFlippedManual(!flipped)}>
             Flip board
           </button>
@@ -155,7 +162,12 @@ export function GameScreen() {
               </p>
             )}
             {game.status === "waiting" && <p>Share the invite and wait for a second player.</p>}
-            {game.result && <p className="result">{resultText(game.result, game.you)}</p>}
+            {game.result && (
+              <div className="modal-card">
+                <p className="result">{resultText(game.result, game.you)}</p>
+                <a href={`/replay/${game.gameId}`}>Review with engine</a>
+              </div>
+            )}
             {game.drawOffer && game.drawOffer !== game.you && game.you !== "spectator" && (
               <div className="actions">
                 <button type="button" className="primary" onClick={() => chess.send({ type: "accept_draw" })}>
@@ -190,7 +202,7 @@ export function GameScreen() {
                 className="secondary"
                 onClick={() => {
                   chess.leaveGame();
-                  navigate("/");
+                  navigate("/play");
                 }}
               >
                 Back to lobby
@@ -212,7 +224,7 @@ export function GameScreen() {
           </div>
 
           <div className="panel tight chat">
-            <h2>Chat</h2>
+            <h2>{game.you === "spectator" ? "Spectator chat" : "Chat"}</h2>
             <div className="chat-log">
               {chess.chat.map((line) => (
                 <p key={`${line.at}-${line.name}-${line.text}`}>
@@ -224,7 +236,11 @@ export function GameScreen() {
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!chatText.trim()) return;
-                chess.send({ type: "chat", text: chatText });
+                chess.send({
+                  type: "chat",
+                  text: chatText,
+                  channel: game.you === "spectator" ? "spectator" : "player",
+                });
                 setChatText("");
               }}
             >

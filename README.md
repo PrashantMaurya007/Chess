@@ -1,79 +1,76 @@
 # Chess
 
-Live multiplayer chess in the browser. Two people anywhere can sit down at the same board: random matchmaking, private invite links, clocks, chat, spectators, and reconnects.
+Live multiplayer chess in the browser. Play a rated game, invite a friend, watch any board, train against Stockfish, and keep a profile.
 
-**Live demo:** _pending publish — confirm the Publish card to put this online_
+**Live demo:** _pending publish — confirm the Publish card and choose Public_
 
 ## Screenshots
 
-![Lobby](docs/screenshots/lobby.png)
+![Landing](docs/screenshots/landing.png)
 
-![Live game](docs/screenshots/live-game.png)
+![Rated game](docs/screenshots/rated-game.png)
 
-![Checkmate](docs/screenshots/checkmate.png)
+![Watch](docs/screenshots/watch.png)
 
-![Reconnect](docs/screenshots/reconnect.png)
+![Profile](docs/screenshots/profile.png)
 
-![Timeout](docs/screenshots/timeout.png)
+![Guest play](docs/screenshots/guest.png)
 
 ## Features
 
-- Guest play with a display name — no account required
-- Random matchmaking by time control (`1+0`, `3+2`, `5+0`, `10+0`)
-- Private games with a 6-character invite code and shareable link
-- Spectator mode and a live-games list
-- Authoritative server: every move is validated with `chess.js` using the side to move
-- Chess clocks with increment, timeout, resign, draw offers, and rematch
-- Game-over detection for checkmate, stalemate, threefold repetition, fifty-move, and insufficient material
-- Promotion picker, legal-move hints, last-move highlight, captured pieces, SAN move list
-- Board flip, optional sounds, in-game chat, mobile layout
-- Reconnect within a grace period using a session token; heartbeats and abandoned-game cleanup
-- One process serves the React UI and the WebSocket API on the same port
+- Marketing landing page at `/`, lobby at `/play`
+- Guest play, plus email/password accounts with hashed passwords and httpOnly session cookies
+- Optional Google sign-in when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set
+- Rated games with Elo, profiles, rating history, and daily / weekly / all-time leaderboards
+- Random matchmaking, private invite links, reconnects, clocks, resign, draws, rematch
+- Shareable watch URL `/watch/:gameId` with read-only board, clocks, moves, and spectator chat
+- Play vs computer with Stockfish WASM and four strengths
+- Post-game replay, PGN copy/download, and engine evaluation
+- Daily puzzle with streak, friends, challenges, presence, and quick arena tournaments
+- Reports, mute/block, chat profanity filter, basic anti-cheat flags, and an admin queue
+- Installable PWA shell and a browser notification when it is your turn
+- Dark theme by default, with a light toggle
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  BrowserA[Player A browser] -->|WSS /ws| Server[Node HTTP + WebSocket]
-  BrowserB[Player B browser] -->|WSS /ws| Server
-  Spectator[Spectator] -->|WSS /ws| Server
-  Server --> Games[In-memory games, clocks, queues]
-  Server --> Static[frontend/dist]
-  BrowserA -->|HTTPS| Static
+  Browser[Browser] -->|HTTPS| Server[Node HTTP + WebSocket]
+  Browser -->|WSS /ws| Server
+  Browser --> Engine[Stockfish worker]
+  Server --> DB[(Postgres or local PGlite)]
+  Server --> Games[Live games, clocks, queues]
 ```
 
-The client never decides the position. It sends typed messages (`move`, `queue`, `resign`, …). The server parses them with a shared protocol module, applies legal chess rules, updates clocks, and broadcasts a full `state` snapshot.
-
-Shared types live in `shared/protocol.ts` and are used by both the Vite app and the Node server.
+The server is authoritative for online games. Accounts, ratings, history, friends, and moderation live in the database. The computer opponent and post-game analysis run in the browser.
 
 ## Run locally
 
-Requirements: Node 20+.
-
 ```bash
+npm install
 npm run install:all
 npm run build
 npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Health check: [http://localhost:3000/health](http://localhost:3000/health).
+Open [http://localhost:3000](http://localhost:3000). Without `DATABASE_URL`, local runs use PGlite.
 
-For development with hot reload:
+## Google sign-in
 
-```bash
-npm run install:all
-npm run dev
-```
+The Google button stays hidden until both secrets are set.
 
-The Vite app runs on port 5173 and proxies `/ws` to the game server on port 3000.
+In Google Cloud Console:
+
+1. Create an OAuth client of type **Web application**.
+2. Add authorized redirect URI `https://YOUR_LIVE_HOST/api/auth/google/callback` and, for local testing, `http://localhost:3000/api/auth/google/callback`.
+3. Put the client ID in `GOOGLE_CLIENT_ID` and the client secret in `GOOGLE_CLIENT_SECRET`.
+4. If the published host does not expose the public hostname, also set `PUBLIC_ORIGIN` to the live site origin, for example `https://your-app.example`.
 
 ## Tests
 
 ```bash
 npm test
 ```
-
-Unit tests cover turn order, promotion, checkmate, clocks, resign, and draws. Integration tests open real WebSocket clients against the server for matchmaking, private invites, moves from both sides, and reconnect.
 
 ## Docker
 
@@ -82,36 +79,6 @@ docker build -t chess .
 docker run --rm -p 3000:3000 chess
 ```
 
-## Configuration
+## License notes
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP and WebSocket port |
-| `HOST` | `0.0.0.0` | Bind address |
-| `STATIC_DIR` | auto-detected `frontend/dist` | Built UI files |
-| `CHESS_GRACE_MS` | `60000` | Reconnect grace period |
-| `CHESS_HEARTBEAT_MS` | `15000` | Ping interval |
-
-See `.env.example`.
-
-## Protocol notes
-
-Moves are sent at the top level:
-
-```json
-{ "type": "move", "from": "e2", "to": "e4" }
-```
-
-The original tutorial client nested the move under `payload`, and the server decided whose turn it was from the number of legal moves. Both of those bugs are gone: the server reads `from`/`to` on the message and uses `chess.turn()`.
-
-## Project layout
-
-```
-shared/protocol.ts     Typed client/server messages and validators
-backend/src            Authoritative game server
-frontend/src           React UI
-```
-
-## License
-
-MIT
+Application code is MIT. The bundled Stockfish build is GPL-3.0; see `frontend/public/engine/COPYING.txt`.

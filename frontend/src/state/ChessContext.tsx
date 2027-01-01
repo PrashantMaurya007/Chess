@@ -129,6 +129,15 @@ export function ChessProvider({ children }: { children: ReactNode }) {
             }
             lastHistory.current = message.state.history.length;
             if (message.state.status === "waiting") setChat([]);
+            if (
+              message.state.status === "playing" &&
+              message.state.you === message.state.turn &&
+              document.hidden &&
+              "Notification" in window &&
+              Notification.permission === "granted"
+            ) {
+              new Notification("Your move", { body: "It is your turn." });
+            }
             break;
           }
           case "chat":
@@ -161,9 +170,14 @@ export function ChessProvider({ children }: { children: ReactNode }) {
       };
     };
 
+    const onAuth = () => {
+      socketRef.current?.close();
+    };
+    window.addEventListener("chess-auth", onAuth);
     connect();
     return () => {
       closed = true;
+      window.removeEventListener("chess-auth", onAuth);
       if (pingTimer) window.clearInterval(pingTimer);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
       socketRef.current?.close();

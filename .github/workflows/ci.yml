@@ -18,7 +18,7 @@ jobs:
             backend/package-lock.json
             frontend/package-lock.json
       - name: Install
-        run: npm run install:all
+        run: npm install && npm run install:all
       - name: Lint
         run: npm run lint
       - name: Test

@@ -6,11 +6,15 @@ import {
   type ServerMessage,
   type TimeControlId,
 } from "../../shared/protocol.js";
+import type { AuthUser } from "./auth.js";
 import { config } from "./config.js";
+import { sql } from "./db.js";
 import { Game, type Seat } from "./Game.js";
 import { createId, createSessionToken } from "./ids.js";
 import { log } from "./log.js";
+import { filterProfanity } from "./profanity.js";
 import { RateLimiter } from "./rateLimit.js";
+import { persistFinishedGame } from "./records.js";
 
 type Session = {
   playerId: string;
@@ -20,6 +24,16 @@ type Session = {
   gameId: string | null;
   queued: TimeControlId | null;
   lastSeen: number;
+  user: AuthUser | null;
+};
+
+type Challenge = {
+  id: string;
+  fromUserId: string;
+  fromName: string;
+  toUserId: string;
+  toName: string;
+  timeControl: TimeControlId;
 };
 
 type Client = {
@@ -40,6 +54,8 @@ export class GameManager {
   private readonly graceTimers = new Map<string, NodeJS.Timeout>();
   private tickTimer: NodeJS.Timeout | null = null;
   private heartbeatTimer: NodeJS.Timeout | null = null;
+  private readonly challenges = new Map<string, Challenge>();
+  private readonly persisted = new Set<string>();
 
   start(): void {
     this.tickTimer = setInterval(() => this.tick(), config.clockTickMs);
@@ -61,7 +77,7 @@ export class GameManager {
     return { games: this.games.size, queued, connections: this.clients.size };
   }
 
-  addSocket(socket: WebSocket): void {
+  addSocket(socket: WebSocket, user: AuthUser | null = null): void {
     const client: Client = {
       socket,
       session: null,
@@ -69,6 +85,7 @@ export class GameManager {
       chatLimiter: new RateLimiter(config.maxChatPerTenSec, 10_000),
       alive: true,
     };
+    (client as Client & { user?: AuthUser | null }).user = user;
     this.clients.set(socket, client);
 
     socket.on("pong", () => {
@@ -161,7 +178,7 @@ export class GameManager {
         this.handleRematch(client.session);
         break;
       case "chat":
-        this.handleChat(client, message.text);
+        this.handleChat(client, message.text, message.channel ?? "player");
         break;
       case "leave":
         this.handleLeave(client.session);
@@ -172,6 +189,8 @@ export class GameManager {
   }
 
   private handleHello(client: Client, name: string, sessionToken?: string): void {
+    const user = (client as Client & { user?: AuthUser | null }).user ?? null;
+    const display = user?.username ?? name;
     if (sessionToken) {
       const existing = this.sessionsByToken.get(sessionToken);
       if (existing) {
@@ -183,7 +202,8 @@ export class GameManager {
           }
         }
         existing.socket = client.socket;
-        existing.name = name;
+        existing.name = display;
+        existing.user = user;
         existing.lastSeen = Date.now();
         client.session = existing;
         this.clearGrace(existing.playerId);
@@ -192,6 +212,9 @@ export class GameManager {
           playerId: existing.playerId,
           sessionToken: existing.token,
           name: existing.name,
+          ...(existing.user
+            ? { user: { id: existing.user.id, username: existing.user.username, rating: existing.user.rating, isAdmin: existing.user.isAdmin } }
+            : {}),
         });
         if (existing.gameId) {
           const game = this.games.get(existing.gameId);
@@ -210,11 +233,12 @@ export class GameManager {
     const session: Session = {
       playerId: createId("p"),
       token: createSessionToken(),
-      name,
+      name: display,
       socket: client.socket,
       gameId: null,
       queued: null,
       lastSeen: Date.now(),
+      user,
     };
     this.sessionsByToken.set(session.token, session);
     this.sessionsByPlayer.set(session.playerId, session);
@@ -224,6 +248,9 @@ export class GameManager {
       playerId: session.playerId,
       sessionToken: session.token,
       name: session.name,
+      ...(session.user
+        ? { user: { id: session.user.id, username: session.user.username, rating: session.user.rating, isAdmin: session.user.isAdmin } }
+        : {}),
     });
     log.info("player_hello", { playerId: session.playerId });
   }
@@ -386,7 +413,7 @@ export class GameManager {
     this.startMatch(whiteSession, blackSession, game.timeControl, true);
   }
 
-  private handleChat(client: Client, text: string): void {
+  private handleChat(client: Client, text: string, channel: "player" | "spectator" = "player"): void {
     const session = client.session;
     if (!session?.gameId) {
       this.sendSession(session!, { type: "error", code: "no_game", message: "Join a game to chat." });
@@ -399,8 +426,25 @@ export class GameManager {
     const game = this.games.get(session.gameId);
     if (!game) return;
     const from = game.roleOf(session.playerId) ?? "spectator";
-    const payload: ServerMessage = { type: "chat", from, name: session.name, text, at: Date.now() };
-    this.forEachParticipant(game, (participant) => this.sendSession(participant, payload));
+    if (from === "spectator" && channel === "player") {
+      this.sendSession(session, { type: "error", code: "spectator_chat", message: "Spectators use spectator chat." });
+      return;
+    }
+    if (from !== "spectator" && channel === "spectator") {
+      channel = "player";
+    }
+    const payload: ServerMessage = {
+      type: "chat",
+      from,
+      name: session.name,
+      text: filterProfanity(text),
+      at: Date.now(),
+      channel: from === "spectator" ? "spectator" : channel,
+    };
+    this.forEachParticipant(game, (participant) => {
+      if (payload.channel === "player" && game.spectators.has(participant.playerId)) return;
+      this.sendSession(participant, payload);
+    });
   }
 
   private handleLeave(session: Session): void {
@@ -561,6 +605,7 @@ export class GameManager {
     this.forEachParticipant(game, (session) => {
       this.sendSession(session, { type: "state", state: game.snapshotFor(session.playerId) });
     });
+    void this.persistIfFinished(game);
   }
 
   private forEachParticipant(game: Game, fn: (session: Session) => void): void {
@@ -573,7 +618,89 @@ export class GameManager {
   }
 
   private toSeat(session: Session): Seat {
-    return { playerId: session.playerId, name: session.name, connected: session.socket !== null };
+    return {
+      playerId: session.playerId,
+      name: session.name,
+      connected: session.socket !== null,
+      ...(session.user ? { userId: session.user.id, rating: session.user.rating, username: session.user.username } : {}),
+    };
+  }
+
+  onlineUsernames(): string[] {
+    const names: string[] = [];
+    for (const session of this.sessionsByPlayer.values()) {
+      if (session.socket && session.user) names.push(session.user.username);
+    }
+    return names;
+  }
+
+  createChallenge(from: AuthUser, toUserId: string, toName: string, timeControl: string): Challenge {
+    const control = (["1+0", "3+2", "5+0", "10+0"] as TimeControlId[]).includes(timeControl as TimeControlId)
+      ? (timeControl as TimeControlId)
+      : "5+0";
+    const challenge: Challenge = {
+      id: createId("ch"),
+      fromUserId: from.id,
+      fromName: from.username,
+      toUserId,
+      toName,
+      timeControl: control,
+    };
+    this.challenges.set(challenge.id, challenge);
+    return challenge;
+  }
+
+  challengesFor(userId: string): Challenge[] {
+    return [...this.challenges.values()].filter((challenge) => challenge.toUserId === userId);
+  }
+
+  acceptChallenge(id: string, user: AuthUser): string | null {
+    const challenge = this.challenges.get(id);
+    if (!challenge || challenge.toUserId !== user.id) return null;
+    const from = [...this.sessionsByPlayer.values()].find((session) => session.user?.id === challenge.fromUserId && session.socket);
+    const to = [...this.sessionsByPlayer.values()].find((session) => session.user?.id === user.id && session.socket);
+    if (!from || !to) return null;
+    this.challenges.delete(id);
+    this.startMatch(from, to, challenge.timeControl);
+    return from.gameId;
+  }
+
+  async ensureTournament(): Promise<void> {
+    const open = await sql<{ id: string }>(
+      "select id from tournaments where ends_at > now() order by starts_at desc limit 1",
+    );
+    if (open[0]) return;
+    const id = createId("tn");
+    await sql(
+      `insert into tournaments (id, name, time_control, starts_at, ends_at, status)
+       values ($1, $2, '3+2', now(), now() + interval '30 minutes', 'live')`,
+      [id, "Quick arena"],
+    );
+  }
+
+  private async persistIfFinished(game: Game): Promise<void> {
+    if (game.status !== "finished" || this.persisted.has(game.id) || !game.black) return;
+    this.persisted.add(game.id);
+    try {
+      await persistFinishedGame(game, game.white.userId ?? null, game.black.userId ?? null);
+      if (game.white.userId && game.black.userId && game.result && game.result.reason !== "aborted") {
+        const whiteScore = game.result.winner === "white" ? 1 : game.result.winner === "black" ? 0 : 0.5;
+        const blackScore = 1 - whiteScore;
+        await sql(
+          `update tournament_players set score = score + $1, games = games + 1
+           where user_id = $2 and tournament_id in (select id from tournaments where ends_at > now())`,
+          [whiteScore, game.white.userId],
+        );
+        await sql(
+          `update tournament_players set score = score + $1, games = games + 1
+           where user_id = $2 and tournament_id in (select id from tournaments where ends_at > now())`,
+          [blackScore, game.black.userId],
+        );
+      }
+    } catch (error) {
+      this.persisted.delete(game.id);
+      log.error("persist_failed", { gameId: game.id, error: error instanceof Error ? error.message : "error" });
+    }
   }
 
   private sendSession(session: Session, message: ServerMessage): void {

@@ -18,4 +18,5 @@ export const config = {
   maxMessagesPerSecond: intEnv("CHESS_MAX_MSG_PER_SEC", 25),
   maxChatPerTenSec: intEnv("CHESS_MAX_CHAT_PER_10S", 6),
   staticDir: process.env.STATIC_DIR?.trim() || "",
+  publicOrigin: process.env.PUBLIC_ORIGIN?.trim() || "",
 };
