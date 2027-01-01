@@ -1,21 +1,20 @@
-import { useState } from 'react'
-
-import './App.css'
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { Landing } from './screens/Landing';
-import { Game } from './screens/Game';
+import { Landing } from "./screens/Landing";
+import { GameScreen } from "./screens/Game";
+import { ChessProvider } from "./state/ChessContext";
+import "./index.css";
 
-function App() {
+export default function App() {
   return (
-    <div className='h-screen bg-slate-950'>
-     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Landing />} /> 
-        <Route path="/game" element={<Game />} /> 
-      </Routes>
-    </BrowserRouter>
-    </div>
-  )
+    <ChessProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/invite/:code" element={<Landing />} />
+          <Route path="/game/:id" element={<GameScreen />} />
+          <Route path="/watch/:id" element={<GameScreen />} />
+        </Routes>
+      </BrowserRouter>
+    </ChessProvider>
+  );
 }
-
-export default App
