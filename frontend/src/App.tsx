@@ -1,21 +1,47 @@
-import { useState } from 'react'
-
-import './App.css'
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { Landing } from './screens/Landing';
-import { Game } from './screens/Game';
+import { Shell } from "./components/Shell";
+import { Admin } from "./screens/Admin";
+import { AuthScreen } from "./screens/Auth";
+import { Computer } from "./screens/Computer";
+import { Friends } from "./screens/Friends";
+import { GameScreen } from "./screens/Game";
+import { Home } from "./screens/Home";
+import { Landing } from "./screens/Landing";
+import { Leaderboard } from "./screens/Leaderboard";
+import { Profile } from "./screens/Profile";
+import { Puzzles } from "./screens/Puzzles";
+import { Replay } from "./screens/Replay";
+import { Tournaments } from "./screens/Tournaments";
+import { AuthProvider } from "./state/AuthContext";
+import { ChessProvider } from "./state/ChessContext";
+import "./index.css";
 
-function App() {
+export default function App() {
   return (
-    <div className='h-screen bg-slate-950'>
-     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Landing />} /> 
-        <Route path="/game" element={<Game />} /> 
-      </Routes>
-    </BrowserRouter>
-    </div>
-  )
+    <AuthProvider>
+      <ChessProvider>
+        <BrowserRouter>
+          <Shell>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/play" element={<Landing />} />
+              <Route path="/invite/:code" element={<Landing />} />
+              <Route path="/login" element={<AuthScreen mode="login" />} />
+              <Route path="/signup" element={<AuthScreen mode="signup" />} />
+              <Route path="/u/:username" element={<Profile />} />
+              <Route path="/leaderboard" element={<Leaderboard />} />
+              <Route path="/puzzles" element={<Puzzles />} />
+              <Route path="/computer" element={<Computer />} />
+              <Route path="/friends" element={<Friends />} />
+              <Route path="/tournaments" element={<Tournaments />} />
+              <Route path="/admin" element={<Admin />} />
+              <Route path="/replay/:id" element={<Replay />} />
+              <Route path="/game/:id" element={<GameScreen />} />
+              <Route path="/watch/:id" element={<GameScreen />} />
+            </Routes>
+          </Shell>
+        </BrowserRouter>
+      </ChessProvider>
+    </AuthProvider>
+  );
 }
-
-export default App
