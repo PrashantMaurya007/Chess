@@ -2,7 +2,13 @@
 
 Live multiplayer chess in the browser. Play a rated game, invite a friend, watch any board, train against Stockfish, and keep a profile.
 
-**Live demo:** _pending publish — confirm the Publish card and choose Public_
+**Live demo:** _deploying to Render_
+
+## Deploy on Render
+
+This app needs a long-running Node server because games use WebSockets. Render can host that. Vercel cannot keep the game socket open.
+
+The repo includes `render.yaml`. A Blueprint deploy creates the web service and a free Postgres database, then serves the site on an `onrender.com` URL.
 
 ## Screenshots
 

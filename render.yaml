@@ -1,0 +1,21 @@
+databases:
+  - name: chess-db
+    plan: free
+    databaseName: chess
+    user: chess
+
+services:
+  - type: web
+    name: chess
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: chess-db
+          property: connectionString

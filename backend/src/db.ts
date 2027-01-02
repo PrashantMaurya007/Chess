@@ -42,10 +42,7 @@ export async function initDb(): Promise<void> {
 }
 
 async function startLocal(): Promise<PGlite> {
-  const memory =
-    process.env.CHESS_PGLITE_MEMORY === "1" ||
-    process.env.NODE_ENV === "test" ||
-    process.env.NODE_ENV === "production";
+  const memory = process.env.CHESS_PGLITE_MEMORY === "1" || process.env.NODE_ENV === "test";
   const db = new PGlite(memory ? undefined : ".pglite");
   try {
     await db.exec("create table if not exists schema_migrations (name text primary key)");
