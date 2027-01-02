@@ -1,21 +1,21 @@
 import type { PieceSymbol } from "../../../shared/protocol";
 
 const WHITE: Record<PieceSymbol, string> = {
-  k: "/K%20copy.png",
-  q: "/Q%20copy.png",
-  r: "/R%20copy.png",
-  b: "/B%20copy.png",
-  n: "/N%20copy.png",
-  p: "/P%20copy.png",
+  k: "/pieces/wK.svg",
+  q: "/pieces/wQ.svg",
+  r: "/pieces/wR.svg",
+  b: "/pieces/wB.svg",
+  n: "/pieces/wN.svg",
+  p: "/pieces/wP.svg",
 };
 
 const BLACK: Record<PieceSymbol, string> = {
-  k: "/k.png",
-  q: "/q.png",
-  r: "/r.png",
-  b: "/b.png",
-  n: "/n.png",
-  p: "/p.png",
+  k: "/pieces/bK.svg",
+  q: "/pieces/bQ.svg",
+  r: "/pieces/bR.svg",
+  b: "/pieces/bB.svg",
+  n: "/pieces/bN.svg",
+  p: "/pieces/bP.svg",
 };
 
 const NAMES: Record<PieceSymbol, string> = {

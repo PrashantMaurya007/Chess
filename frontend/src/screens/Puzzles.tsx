@@ -38,34 +38,36 @@ export function Puzzles() {
         Rating {puzzle.rating} · streak {streak} · {puzzle.themes.join(", ")}
       </p>
       <p>{status}</p>
-      <LocalBoard
-        fen={fen}
-        flipped={view.turn() === "b"}
-        selected={selected}
-        legalTargets={legalTargets}
-        interactive={!solved}
-        onSquare={(square) => {
-          const piece = view.get(square as never);
-          if (!selected) {
-            if (piece && piece.color === view.turn()) setSelected(square);
-            return;
-          }
-          const expected = puzzle.moves[0]!;
-          const uci = `${selected}${square}`;
-          if (uci !== expected.slice(0, 4)) {
-            setStatus("Not the puzzle move. Try again.");
-            setSelected(piece && piece.color === view.turn() ? square : null);
-            return;
-          }
-          const next = new Chess(fen);
-          next.move({ from: selected, to: square, promotion: expected[4] });
-          setFen(next.fen());
-          setSelected(null);
-          setSolved(true);
-          setStatus("Solved.");
-          void api("/api/puzzles/today/complete", { method: "POST", body: "{}" }).catch(() => undefined);
-        }}
-      />
+      <div className="puzzle-board">
+        <LocalBoard
+          fen={fen}
+          flipped={view.turn() === "b"}
+          selected={selected}
+          legalTargets={legalTargets}
+          interactive={!solved}
+          onSquare={(square) => {
+            const piece = view.get(square as never);
+            if (!selected) {
+              if (piece && piece.color === view.turn()) setSelected(square);
+              return;
+            }
+            const expected = puzzle.moves[0]!;
+            const uci = `${selected}${square}`;
+            if (uci !== expected.slice(0, 4)) {
+              setStatus("Not the puzzle move. Try again.");
+              setSelected(piece && piece.color === view.turn() ? square : null);
+              return;
+            }
+            const next = new Chess(fen);
+            next.move({ from: selected, to: square, promotion: expected[4] });
+            setFen(next.fen());
+            setSelected(null);
+            setSolved(true);
+            setStatus("Solved.");
+            void api("/api/puzzles/today/complete", { method: "POST", body: "{}" }).catch(() => undefined);
+          }}
+        />
+      </div>
       <p className="muted">Select a piece, then its destination. The board shows legal moves.</p>
     </main>
   );
