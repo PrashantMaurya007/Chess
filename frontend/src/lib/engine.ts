@@ -14,7 +14,14 @@ function getWorker(): Promise<Worker> {
       }
     };
     worker.addEventListener("message", onMessage);
-    worker.addEventListener("error", () => reject(new Error("Engine failed to load")));
+    const timer = window.setTimeout(() => reject(new Error("Engine failed to load")), 12_000);
+    worker.addEventListener("error", () => {
+      window.clearTimeout(timer);
+      reject(new Error("Engine failed to load"));
+    });
+    worker.addEventListener("message", (event: MessageEvent<string>) => {
+      if (String(event.data).includes("uciok")) window.clearTimeout(timer);
+    });
     worker.postMessage("uci");
   });
   return ready;
@@ -22,7 +29,11 @@ function getWorker(): Promise<Worker> {
 
 export async function analyzeFen(fen: string, depth: number): Promise<EngineLine> {
   const engine = await getWorker();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      engine.removeEventListener("message", onMessage);
+      reject(new Error("Engine timed out"));
+    }, 20_000);
     let scoreCp: number | null = null;
     let mate: number | null = null;
     const onMessage = (event: MessageEvent<string>) => {
@@ -32,6 +43,7 @@ export async function analyzeFen(fen: string, depth: number): Promise<EngineLine
       if (cp) scoreCp = Number(cp[1]);
       if (mateMatch) mate = Number(mateMatch[1]);
       if (line.startsWith("bestmove")) {
+        window.clearTimeout(timer);
         engine.removeEventListener("message", onMessage);
         const best = line.split(" ")[1] ?? null;
         resolve({ bestMove: best && best !== "(none)" ? best : null, scoreCp, mate });

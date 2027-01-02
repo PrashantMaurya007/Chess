@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import { LocalBoard } from "../components/LocalBoard";
 import { api } from "../lib/api";
 import { analyzeFen } from "../lib/engine";
 
@@ -10,6 +11,7 @@ export function Replay() {
   const [ply, setPly] = useState(0);
   const [evalText, setEvalText] = useState("—");
   const [best, setBest] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const moves = useMemo(() => {
     const chess = new Chess();
     try {
@@ -17,49 +19,43 @@ export function Replay() {
     } catch {
       return [];
     }
-    return chess.history();
+    return chess.history({ verbose: true });
   }, [pgn]);
 
-  const fen = useMemo(() => {
+  const position = useMemo(() => {
     const chess = new Chess();
-    for (const san of moves.slice(0, ply)) chess.move(san);
-    return chess.fen();
+    for (const move of moves.slice(0, ply)) chess.move(move.san);
+    const last = moves[ply - 1];
+    return { fen: chess.fen(), lastMove: last ? { from: last.from, to: last.to } : null };
   }, [moves, ply]);
 
   useEffect(() => {
-    void api<{ game: { pgn: string } }>(`/api/games/${id}`).then((body) => setPgn(body.game.pgn));
+    void api<{ game: { pgn: string } }>(`/api/games/${id}`)
+      .then((body) => setPgn(body.game.pgn))
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Game not found"));
   }, [id]);
 
   useEffect(() => {
-    if (!fen) return;
-    void analyzeFen(fen, 8)
+    if (!pgn) return;
+    void analyzeFen(position.fen, 8)
       .then((line) => {
         setBest(line.bestMove);
         if (line.mate) setEvalText(`Mate in ${line.mate}`);
         else if (line.scoreCp !== null) setEvalText((line.scoreCp / 100).toFixed(2));
       })
       .catch(() => setEvalText("Engine unavailable"));
-  }, [fen]);
-
-  const board = new Chess(fen);
+  }, [pgn, position.fen]);
 
   return (
     <main className="page">
       <h1>Replay</h1>
+      {error && <p className="banner warn">{error}</p>}
       <div className="eval-bar" aria-label="Engine evaluation">
-        {evalText}
+        Evaluation {evalText}
       </div>
       <p className="muted">Best move: {best ?? "—"}</p>
-      <div className="board puzzle-board">
-        {board.board().flatMap((row, rank) =>
-          row.map((piece, file) => (
-            <div key={`${rank}-${file}`} className={`square ${(rank + file) % 2 === 0 ? "light" : "dark"}`}>
-              {piece ? piece.type : ""}
-            </div>
-          )),
-        )}
-      </div>
-      <div className="actions">
+      <LocalBoard fen={position.fen} lastMove={position.lastMove} interactive={false} />
+      <div className="actions wrap">
         <button type="button" className="ghost" onClick={() => setPly(0)}>
           Start
         </button>
@@ -79,11 +75,11 @@ export function Replay() {
           Copy replay link
         </button>
       </div>
-      <ol className="panel">
-        {moves.map((san, index) => (
-          <li key={`${san}-${index}`}>
-            <button type="button" className="ghost" onClick={() => setPly(index + 1)}>
-              {san}
+      <ol className="panel moves-plain">
+        {moves.map((move, index) => (
+          <li key={`${move.san}-${index}`}>
+            <button type="button" className={ply === index + 1 ? "chip active" : "ghost"} onClick={() => setPly(index + 1)}>
+              {move.san}
             </button>
           </li>
         ))}

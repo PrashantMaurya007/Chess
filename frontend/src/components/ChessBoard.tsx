@@ -1,7 +1,8 @@
 import { Chess, type Square } from "chess.js";
 import { useMemo, useState } from "react";
 import type { GameState, PromotionPiece } from "../../../shared/protocol";
-import { pieceGlyph } from "../lib/format";
+import { Piece } from "./Piece";
+import { PromotionPicker } from "./LocalBoard";
 
 type Props = {
   game: GameState;
@@ -90,38 +91,21 @@ export function ChessBoard({ game, flipped, canMove, onMove }: Props) {
                 {file === (flipped ? 7 : 0) && <span className="coord rank">{rank + 1}</span>}
                 {rank === (flipped ? 7 : 0) && <span className="coord file">{FILES[file]}</span>}
                 {isLegal && <span className={`hint ${piece ? "capture" : ""}`} />}
-                {piece && (
-                  <span className={`piece ${piece.color === "w" ? "white" : "black"}`}>
-                    {pieceGlyph(piece.color, piece.type)}
-                  </span>
-                )}
+                {piece && <Piece color={piece.color} type={piece.type} />}
               </button>
             );
           }),
         )}
       </div>
       {pending && (
-        <div className="promo-backdrop">
-          <div className="promo-card">
-            <p>Promote pawn</p>
-            <div className="promo-row">
-              {(["q", "r", "b", "n"] as PromotionPiece[]).map((piece) => (
-                <button
-                  key={piece}
-                  type="button"
-                  className="promo-btn"
-                  onClick={() => {
-                    onMove(pending.from, pending.to, piece);
-                    setPending(null);
-                    setSelected(null);
-                  }}
-                >
-                  {pieceGlyph(game.you === "black" ? "b" : "w", piece)}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+        <PromotionPicker
+          color={game.you === "black" ? "b" : "w"}
+          onPick={(piece) => {
+            onMove(pending.from, pending.to, piece);
+            setPending(null);
+            setSelected(null);
+          }}
+        />
       )}
     </div>
   );

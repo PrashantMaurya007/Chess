@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChessBoard } from "../components/ChessBoard";
 import { ClockFace } from "../components/ClockFace";
-import { pieceGlyph, resultText } from "../lib/format";
+import { resultText } from "../lib/format";
+import { Piece } from "../components/Piece";
+import type { PieceSymbol } from "../../../shared/protocol";
 import { useChess } from "../hooks/useChess";
 
 export function GameScreen() {
@@ -275,7 +277,9 @@ function PlayerBar({
       </div>
       <div className="captured">
         {captured.map((piece, index) => (
-          <span key={`${piece}-${index}`}>{pieceGlyph(captureColor, piece as never)}</span>
+          <span key={`${piece}-${index}`} className="captured-piece">
+            <Piece color={captureColor} type={piece as PieceSymbol} />
+          </span>
         ))}
       </div>
     </div>
